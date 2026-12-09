@@ -412,7 +412,7 @@ macro_rules! local_mut {
 
 #[cfg(test)]
 macro_rules! local_ref {
-    ($ident:ident, $call:expr) => {{
+    ($ident:expr, $call:expr) => {{
         #[inline(always)]
         fn _f<T, U>(v: &::std::cell::RefCell<T>, f: impl FnOnce(&T) -> U) -> U {
             f(&v.borrow())

@@ -24,7 +24,7 @@
  *
  */
 
-use {super::config::ConfigError, crate::util::os::SysIOError, std::fmt};
+use {super::config::CfgError, crate::util::os::SysIOError, std::fmt};
 
 pub type RuntimeResult<T> = Result<T, super::fractal::error::Error>;
 pub type QueryResult<T> = Result<T, QueryError>;
@@ -140,7 +140,7 @@ pub enum ErrorKind {
     /// other errors
     Other(String),
     /// configuration errors
-    Config(ConfigError),
+    Config(CfgError),
 }
 
 impl fmt::Display for ErrorKind {

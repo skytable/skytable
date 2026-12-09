@@ -22,13 +22,13 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
-*/
+ */
 
 use crate::{
     engine::config::{
         self, AuthDriver, CLIConfigParseReturn, ConfigAuth, ConfigEndpoint, ConfigEndpointTcp,
-        ConfigEndpointTls, ConfigMode, ConfigReturn, ConfigSystem, Configuration, ParsedRawArgs,
-        TXT_HELP,
+        ConfigEndpointTls, ConfigMode, ConfigReturn, ConfigSystem, Configuration, CsCli, CsEnv,
+        CsFile, ParsedRawArgs, TXT_HELP,
     },
     util::test_utils::with_files,
 };
@@ -37,13 +37,11 @@ use crate::{
     CLI tests
 */
 
-fn extract_cli_args(payload: &str) -> std::collections::HashMap<String, Vec<String>> {
+fn extract_cli_args(payload: &str) -> ParsedRawArgs<String> {
     extract_cli_args_raw(payload).into_config()
 }
-fn extract_cli_args_raw(
-    payload: &str,
-) -> CLIConfigParseReturn<std::collections::HashMap<String, Vec<String>>> {
-    config::parse_cli_args(payload.split_ascii_whitespace().map_while(|item| {
+fn extract_cli_args_raw(payload: &str) -> CLIConfigParseReturn<ParsedRawArgs<String>> {
+    config::CsCli::parse_cli_args(payload.split_ascii_whitespace().map_while(|item| {
         let mut item = item.trim();
         if item.ends_with("\n") {
             item = &item[..item.len() - 1];
@@ -60,30 +58,30 @@ fn extract_cli_args_raw(
 fn parse_cli_args_simple() {
     let payload = "skyd --mode dev --endpoint tcp@localhost:2003";
     let cfg = extract_cli_args(payload);
-    let expected: ParsedRawArgs = into_dict! {
+    let expected: ParsedRawArgs<String> = ParsedRawArgs(into_dict! {
         "mode" => vec!["dev".into()],
         "endpoint" => vec!["tcp@localhost:2003".into()]
-    };
+    });
     assert_eq!(cfg, expected);
 }
 #[sky_macros::test]
 fn parse_cli_args_packed() {
     let payload = "skyd --mode=dev --endpoint=tcp@localhost:2003";
     let cfg = extract_cli_args(payload);
-    let expected: ParsedRawArgs = into_dict! {
+    let expected: ParsedRawArgs<String> = ParsedRawArgs(into_dict! {
         "mode" => vec!["dev".into()],
         "endpoint" => vec!["tcp@localhost:2003".into()]
-    };
+    });
     assert_eq!(cfg, expected);
 }
 #[sky_macros::test]
 fn parse_cli_args_multi() {
     let payload = "skyd --mode=dev --endpoint tcp@localhost:2003";
     let cfg = extract_cli_args(payload);
-    let expected: ParsedRawArgs = into_dict! {
+    let expected: ParsedRawArgs<String> = ParsedRawArgs(into_dict! {
         "mode" => vec!["dev".into()],
         "endpoint" => vec!["tcp@localhost:2003".into()]
-    };
+    });
     assert_eq!(cfg, expected);
 }
 #[sky_macros::test]
@@ -108,9 +106,9 @@ fn parse_validate_cli_args() {
                 "
             );
             let cfg = extract_cli_args(&payload);
-            let ret = config::apply_and_validate::<config::CSCommandLine>(cfg)
+            let ret = config::parse_configuration_from_argmap::<CsCli, _>(cfg)
                 .unwrap()
-                .into_config();
+                .unwrap();
             assert_eq!(
                 ret,
                 Configuration::new(
@@ -139,9 +137,9 @@ fn parse_validate_cli_args_help_and_version() {
     let ret2 = extract_cli_args_raw(pl2);
     assert_eq!(ret1, CLIConfigParseReturn::Help(TXT_HELP.to_owned()));
     assert_eq!(ret2, CLIConfigParseReturn::Version);
-    config::set_cli_src(vec!["skyd".into(), "--help".into()]);
+    CsCli::set_cli_src(vec!["skyd".into(), "--help".into()]);
     let ret3 = config::check_configuration().unwrap();
-    config::set_cli_src(vec!["skyd".into(), "--version".into()]);
+    CsCli::set_cli_src(vec!["skyd".into(), "--version".into()]);
     let ret4 = config::check_configuration().unwrap();
     assert_eq!(
         ret3,
@@ -160,20 +158,22 @@ fn parse_validate_cli_args_help_and_version() {
     env tests
 */
 
-fn vars_to_args(variables: &[String]) -> ParsedRawArgs {
-    variables
-        .iter()
-        .map(|var| {
-            var.split("=")
-                .map(ToString::to_string)
-                .collect::<Vec<String>>()
-        })
-        .map(|mut v| {
-            let key = v.remove(0);
-            let values = v.remove(0).split(",").map(ToString::to_string).collect();
-            (key, values)
-        })
-        .collect()
+fn vars_to_args(variables: &[String]) -> ParsedRawArgs<String> {
+    ParsedRawArgs(
+        variables
+            .iter()
+            .map(|var| {
+                var.split("=")
+                    .map(ToString::to_string)
+                    .collect::<Vec<String>>()
+            })
+            .map(|mut v| {
+                let key = v.remove(0);
+                let values = v.remove(0).split(",").map(ToString::to_string).collect();
+                (key, values)
+            })
+            .collect(),
+    )
 }
 #[sky_macros::test]
 fn parse_env_args_simple() {
@@ -187,8 +187,8 @@ fn parse_env_args_simple() {
         format!("SKYDB_SERVICE_WINDOW=600"),
     ];
     let expected_args = vars_to_args(&variables);
-    config::set_env_src(variables.into());
-    let args = config::parse_env_args().unwrap().unwrap();
+    CsEnv::set_env_src(variables.into());
+    let args = CsEnv::parse_env_args().unwrap().unwrap();
     assert_eq!(args, expected_args);
 }
 #[sky_macros::test]
@@ -203,9 +203,9 @@ fn parse_env_args_multi() {
         format!("SKYDB_SERVICE_WINDOW=600"),
     ];
     let expected_args = vars_to_args(&variables);
-    config::set_env_src(variables.into());
-    config::set_cli_src(intovec!["skyd"]);
-    let args = config::parse_env_args().unwrap().unwrap();
+    CsEnv::set_env_src(variables.into());
+    CsCli::set_cli_src(intovec!["skyd"]);
+    let args = CsEnv::parse_env_args().unwrap().unwrap();
     assert_eq!(args, expected_args);
 }
 #[sky_macros::test]
@@ -227,8 +227,8 @@ fn parse_validate_env_args() {
                 format!("SKYDB_RUN_MODE=dev"),
                 format!("SKYDB_SERVICE_WINDOW=600"),
             ];
-            config::set_env_src(variables.into());
-            config::set_cli_src(intovec!["skyd"]);
+            CsEnv::set_env_src(variables.into());
+            CsCli::set_cli_src(intovec!["skyd"]);
             let cfg = config::check_configuration().unwrap().into_config();
             assert_eq!(
                 cfg,
@@ -279,8 +279,8 @@ fn test_config_file() {
             "._test_sample_private.pass.txt",
         ],
         |_| {
-            config::set_cli_src(vec!["skyd".into(), "--config=config.yml".into()]);
-            config::set_file_src(CONFIG_FILE);
+            CsCli::set_cli_src(vec!["skyd".into(), "--config=config.yml".into()]);
+            CsFile::set_file_src(CONFIG_FILE);
             let cfg = config::check_configuration().unwrap().into_config();
             assert_eq!(
                 cfg,
@@ -301,4 +301,90 @@ fn test_config_file() {
             )
         },
     )
+}
+
+/*
+    misc
+*/
+
+impl Configuration {
+    pub fn new(
+        endpoints: ConfigEndpoint,
+        mode: ConfigMode,
+        system: ConfigSystem,
+        auth: ConfigAuth,
+    ) -> Self {
+        Self {
+            mode,
+            system,
+            auth,
+            endpoints,
+        }
+    }
+}
+
+impl ConfigAuth {
+    pub fn new(plugin: AuthDriver, root_key: String) -> Self {
+        Self { plugin, root_key }
+    }
+}
+impl ConfigEndpointTcp {
+    pub fn new(host: String, port: u16) -> Self {
+        Self { host, port }
+    }
+}
+
+impl ConfigEndpointTls {
+    pub fn new(
+        tcp: ConfigEndpointTcp,
+        cert: String,
+        private_key: String,
+        pkey_pass: String,
+    ) -> Self {
+        Self {
+            tcp,
+            cert,
+            private_key,
+            pkey_pass,
+        }
+    }
+}
+
+impl ConfigSystem {
+    pub fn new(reliability_system_window: u64) -> Self {
+        Self {
+            reliability_system_window,
+        }
+    }
+}
+
+impl<'a> PartialEq<ParsedRawArgs<String>> for ParsedRawArgs<&'a str> {
+    fn eq(&self, other: &ParsedRawArgs<String>) -> bool {
+        if other.0.len() == self.0.len() {
+            for (k, v) in self.0.iter() {
+                match other.0.get(*k) {
+                    Some(lhs) if v == lhs => {}
+                    _ => return false,
+                }
+            }
+            true
+        } else {
+            false
+        }
+    }
+}
+impl<'a> PartialEq<ParsedRawArgs<&'a str>> for ParsedRawArgs<String> {
+    fn eq(&self, other: &ParsedRawArgs<&'a str>) -> bool {
+        if other.0.len() == self.0.len() {
+            for (k, v) in other.0.iter() {
+                match self.0.get(*k) {
+                    Some(lhs) if v == lhs => {}
+                    _ => return false,
+                }
+            }
+            true
+        } else {
+            false
+        }
+    }
 }

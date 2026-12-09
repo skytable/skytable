@@ -66,7 +66,7 @@ fn main() {
         .init();
     let config = match engine::config::check_configuration() {
         Ok(cfg) => match cfg {
-            ConfigReturn::Config(cfg) => cfg,
+            ConfigReturn::Run(cfg) => cfg,
             ConfigReturn::HelpMessage(msg) => {
                 exit!(eprintln!("{msg}"), 0x00)
             }
