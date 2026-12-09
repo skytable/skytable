@@ -22,7 +22,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
-*/
+ */
 
 use {
     super::RWLIdx,
@@ -81,26 +81,26 @@ impl SystemDatabase {
         &self.users
     }
     pub fn verify_user(&self, username: &str, password: &[u8]) -> VerifyUser {
-        self.users
-            .read()
+        static DEFAULT: &[u8] = &[0xFF; 40];
+        let users = self.users.read();
+        let mut exists = false;
+        let phash = users
             .get(username)
             .map(|user| {
-                if password.is_empty() {
-                    return VerifyUser::IncorrectPassword;
-                }
-                match rcrypt::verify(password, user.hash()) {
-                    Ok(true) => {
-                        if username == Self::ROOT_ACCOUNT {
-                            VerifyUser::OkayRoot
-                        } else {
-                            VerifyUser::Okay
-                        }
-                    }
-                    Ok(false) => VerifyUser::IncorrectPassword,
-                    Err(_) => unreachable!(),
-                }
+                exists = true;
+                &user.phash[..]
             })
-            .unwrap_or(VerifyUser::NotFound)
+            .unwrap_or(DEFAULT);
+        let pass_ok = rcrypt::verify(password, phash).unwrap_or(false);
+        if !exists {
+            VerifyUser::NotFound
+        } else if pass_ok && username == Self::ROOT_ACCOUNT {
+            VerifyUser::OkayRoot
+        } else if pass_ok {
+            VerifyUser::Okay
+        } else {
+            VerifyUser::IncorrectPassword
+        }
     }
 }
 

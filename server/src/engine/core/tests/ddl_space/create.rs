@@ -72,7 +72,7 @@ fn exec_create_space_with_bad_env_type() {
     let global = TestGlobal::new_with_driver_id("exec_create_space_with_bad_env_type");
     assert_eq!(
         super::exec_create(&global, "create space myspace with { env: 100 }", |_| {}).unwrap_err(),
-        QueryError::QExecDdlInvalidProperties
+        QueryError::QExecObjectInvalidProperties
     );
 }
 
@@ -86,6 +86,6 @@ fn exec_create_space_with_random_property() {
             |_| {}
         )
         .unwrap_err(),
-        QueryError::QExecDdlInvalidProperties
+        QueryError::QExecObjectInvalidProperties
     );
 }

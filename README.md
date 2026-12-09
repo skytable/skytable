@@ -9,7 +9,7 @@ A modern NoSQL database, powered by BlueQL.<br/>
 <blockquote>
    <p><i><b>NEW RELEASE UPDATES</b></i></p>
    <p>
-   A new version of Skytable (Skytable 0.9.0) has been in development for a while and is nearing completion. Skytable 0.9 adds clustering, new data types, and advanced querying features. The code is currently on a private repository but will be available on the <a href="https://github.com/skytable/skytable/tree/crv1"><span>crv1</span></a> branch. If you want to share any ideas or concerns before the release ships,<a href="https://github.com/skytable/skytable/issues/new"> please open an issue here</a>.
+   A new version of Skytable (Skytable 0.9.0) has been in development for a while and is nearing completion. Skytable 0.9 adds clustering, new data types, and advanced querying features. The code is currently on a private repository but will be available on the <a href="https://github.com/skytable/skytable/tree/crv1"><span>crv1</span></a> branch once ready. If you want to share any ideas or concerns before the release ships,<a href="https://github.com/skytable/skytable/issues/new"> please open an issue here</a>.
    </p>
    <p>This branch currently contains the source code for Skytable 0.8.</p>
 </blockquote>

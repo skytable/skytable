@@ -84,7 +84,7 @@ fn no_field(mr: &ModelData, new: &str) -> bool {
 fn check_nullable(props: &mut HashMap<BoxStr, DictEntryGeneric>) -> QueryResult<bool> {
     match props.remove("nullable") {
         Some(DictEntryGeneric::Data(b)) if b.kind() == TagClass::Bool => Ok(b.bool()),
-        Some(_) => Err(QueryError::QExecDdlInvalidProperties),
+        Some(_) => Err(QueryError::QExecObjectInvalidProperties),
         None => Ok(false),
     }
 }

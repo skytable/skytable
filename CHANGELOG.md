@@ -6,6 +6,9 @@ All changes in this project will be noted in this file.
 
 ### Fixes
 
+- Server:
+  - Fix panic in handshake when invalid length (OF) supplied
+  - Fix panic in `sysctl create user ...` and `sysctl alter user ...` when using empty passwords
 - CLI:
   - Fix args handling
   - Fix backtick issue in binary input
