@@ -49,7 +49,7 @@ jobs:
             rust: x86_64-pc-windows-msvc
           - os: [self-hosted, ARM64]
             rust: aarch64-unknown-linux-gnu
-          - os: macos-14
+          - os: macos-15
             rust: aarch64-apple-darwin
 
     steps:

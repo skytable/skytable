@@ -32,7 +32,7 @@ jobs:
             os: [self-hosted, ARM64]
             artifact: arm64-linux-gnu
           - rust: aarch64-apple-darwin
-            os: macos-14
+            os: macos-15
             artifact: arm64-macos
     env:
       RUST_BACKTRACE: 1
