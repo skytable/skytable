@@ -22,7 +22,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
-*/
+ */
 
 /*
  * Implementation of the Skyhash/2.0 Protocol
@@ -37,7 +37,7 @@
  * Skytable 0.8.0)
  * - FIXME(@ohsayan) Optimistic retry without timeout: Our current algorithm does not apply a timeout to receive data
  * and optimistically retries infinitely until the target block size is received
-*/
+ */
 
 mod exchange;
 mod handshake;

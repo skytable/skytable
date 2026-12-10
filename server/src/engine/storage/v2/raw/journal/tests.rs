@@ -22,7 +22,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
-*/
+ */
 
 /*
     event log test
@@ -332,7 +332,7 @@ impl<'a> RawJournalAdapterEvent<BatchAdapter<BatchDBAdapter>> for BatchDBFlush<'
 
 /**
  * Stored as [current_keys:8B]
-*/
+ */
 struct BatchDBClear<'a>(&'a BatchDBInner);
 impl<'a> RawJournalAdapterEvent<BatchAdapter<BatchDBAdapter>> for BatchDBClear<'a> {
     fn md(&self) -> BatchType {

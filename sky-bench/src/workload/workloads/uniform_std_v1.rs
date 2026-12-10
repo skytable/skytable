@@ -22,7 +22,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
-*/
+ */
 
 /*!
  * # `uniform_std_v1` workload
@@ -34,7 +34,7 @@
  * parsing a response and allocating structures to store this response, like you would do in the real-world when using Skytable.
  *
  * This is very different from other benchmark tools, which often send the same query over multiple times.
-*/
+ */
 
 use {
     super::super::{
@@ -133,7 +133,7 @@ impl Workload for UniformV1Std {
             UniformV1Task::new(
                 "INSERT",
                 format!(
-                    "Query='INS INTO {DEFAULT_MODEL}(?, ?)'; Params={}B binary key, 0 uint64 value",
+                    "Query='INS INTO {DEFAULT_MODEL}(?, ?)'; Params={}B binary key, `0` uint64 value",
                     setup.object_size()
                 ),
                 |unique_id| {
@@ -147,7 +147,7 @@ impl Workload for UniformV1Std {
             UniformV1Task::new(
                 "UPDATE",
                 format!(
-                    "Query='UPD {DEFAULT_MODEL} SET v += ? WHERE k = ?'; Params={}B binary key, 1 uint64 value",
+                    "Query='UPD {DEFAULT_MODEL} SET v += ? WHERE k = ?'; Params={}B binary key, `1` uint64 value",
                     setup.object_size()
                 ),
                 |unique_id| {
