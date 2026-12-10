@@ -824,7 +824,7 @@ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
 name = "libsky"
-version = "0.8.4"
+version = "0.8.5"
 dependencies = [
  "regex",
 ]
@@ -1493,7 +1493,7 @@ checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
 
 [[package]]
 name = "sky-bench"
-version = "0.8.4"
+version = "0.8.5"
 dependencies = [
  "crossbeam-channel",
  "env_logger",
@@ -1517,7 +1517,7 @@ dependencies = [
 
 [[package]]
 name = "sky_macros"
-version = "0.8.4"
+version = "0.8.5"
 dependencies = [
  "libsky",
  "proc-macro2",
@@ -1527,7 +1527,7 @@ dependencies = [
 
 [[package]]
 name = "skyd"
-version = "0.8.4"
+version = "0.8.5"
 dependencies = [
  "bytes",
  "chrono",
@@ -1554,7 +1554,7 @@ dependencies = [
 
 [[package]]
 name = "skysh"
-version = "0.8.4"
+version = "0.8.5"
 dependencies = [
  "crossterm",
  "libsky",

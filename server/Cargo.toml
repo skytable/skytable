@@ -2,7 +2,7 @@
 authors = ["Sayan Nandan <ohsayan@outlook.com>"]
 edition = "2021"
 name = "skyd"
-version = "0.8.4"
+version = "0.8.5"
 description = "Skytable is a modern NoSQL database powered by BlueQL that aims to deliver performance, scalability and flexibility with data"
 license = "AGPL-3.0"
 build = "build.rs"
