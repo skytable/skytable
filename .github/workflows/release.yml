@@ -129,21 +129,18 @@ jobs:
       - build_64bit
       - build_32bit
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v2
       - name: Download all artifacts
-        uses: actions/download-artifact@v4.1.7
+        uses: actions/download-artifact@v4
         with:
           path: artifacts
-      - name: Install GitHub CLI
-        run: |
-          sudo apt update
-          sudo apt install gh -y
-      - name: Upload release assets
+          merge-multiple: true
+
+      - name: Create release and upload assets
         env:
-          GITHUB_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ env.VERSION }}
         run: |
-          for file in artifacts/packages/*; do
-            gh release upload "$TAG_NAME" "$file"
-          done
+          gh release create "$TAG_NAME" artifacts/* --generate-notes
