@@ -1,9 +1,9 @@
+name: Release
+
 on:
   release:
     types: [published]
   workflow_dispatch:
-
-name: Release
 
 env:
   CARGO_TERM_COLOR: always
@@ -39,9 +39,10 @@ jobs:
       TARGET: ${{ matrix.rust }}
       ARTIFACT: ${{ matrix.artifact }}
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
+
       - name: Restore cache
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry
@@ -49,7 +50,10 @@ jobs:
             ./target
           key: ${{ matrix.rust }}-cargocache-${{ hashFiles('Cargo.lock') }}
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust }}
 
       - name: Install MUSL tools
         run: sudo apt update && sudo apt install musl-tools -y
@@ -63,12 +67,12 @@ jobs:
         if: runner.os == 'Linux'
 
       - name: Upload assets
-        uses: actions/upload-artifact@v2
+        uses: actions/upload-artifact@v4
         with:
           path: |
             *.zip
             *.deb
-          name: packages
+          name: packages-${{ matrix.artifact }}
 
   build_32bit:
     name: Build artifacts (32-bit)
@@ -83,15 +87,15 @@ jobs:
           - os: windows-latest
             artifact: i686-windows
             rust: i686-pc-windows-msvc
-
     env:
       RUST_BACKTRACE: 1
       TARGET: ${{ matrix.rust }}
       ARTIFACT: ${{ matrix.artifact }}
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
+
       - name: Restore cache
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry
@@ -116,12 +120,12 @@ jobs:
         if: runner.os == 'Linux'
 
       - name: Upload assets
-        uses: actions/upload-artifact@v2
+        uses: actions/upload-artifact@v4
         with:
           path: |
             *.zip
             *.deb
-          name: packages
+          name: packages-${{ matrix.artifact }}
 
   release:
     name: Release
@@ -143,4 +147,4 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ env.VERSION }}
         run: |
-          gh release create "$TAG_NAME" artifacts/* --generate-notes
+          gh release upload "$TAG_NAME" artifacts/* --clobber
