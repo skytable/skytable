@@ -303,6 +303,15 @@ fn test_config_file() {
     )
 }
 
+#[test]
+fn test_default_config() {
+    CsCli::set_cli_src(intovec!["skyd"]);
+    assert_eq!(
+        config::check_configuration().unwrap(),
+        ConfigReturn::Run(None)
+    );
+}
+
 /*
     misc
 */
@@ -325,7 +334,10 @@ impl Configuration {
 
 impl ConfigAuth {
     pub fn new(plugin: AuthDriver, root_key: String) -> Self {
-        Self { plugin, root_key }
+        Self {
+            plugin,
+            root_key: Some(root_key),
+        }
     }
 }
 impl ConfigEndpointTcp {

@@ -154,10 +154,10 @@ pub struct TestDB {
 }
 
 impl TestDB {
-    fn _mut(&self) -> RefMut<Vec<String>> {
+    fn _mut(&self) -> RefMut<'_, Vec<String>> {
         self.data.borrow_mut()
     }
-    fn _ref(&self) -> Ref<Vec<String>> {
+    fn _ref(&self) -> Ref<'_, Vec<String>> {
         self.data.borrow()
     }
     fn push(&self, log: &mut EventLogDriver<TestDBAdapter>, key: &str) -> RuntimeResult<()> {
@@ -260,10 +260,10 @@ impl BatchDB {
     fn new() -> Self {
         Self::default()
     }
-    fn _mut(&self) -> RefMut<BatchDBInner> {
+    fn _mut(&self) -> RefMut<'_, BatchDBInner> {
         self.inner.borrow_mut()
     }
-    fn _ref(&self) -> Ref<BatchDBInner> {
+    fn _ref(&self) -> Ref<'_, BatchDBInner> {
         self.inner.borrow()
     }
     /// As soon as two changes occur, we sync to disk

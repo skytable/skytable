@@ -67,8 +67,15 @@ pub(super) fn set_context_init(msg: &'static str) {
 ///
 /// WARN: Must be in [`tokio::runtime::Runtime`] context!
 pub fn load_all(
-    config: Configuration,
+    config: Option<Configuration>,
 ) -> RuntimeResult<(Configuration, fractal::GlobalStateStart)> {
+    let config = match config {
+        Some(c) => c,
+        None => {
+            warn!("NO CONFIG PROVIDED. using default config");
+            Configuration::default()
+        }
+    };
     // load configuration
     if config.mode == ConfigMode::Dev {
         warn!("running in dev mode");

@@ -34,7 +34,10 @@ use {
     },
     crate::{
         engine::{
-            config::{AutoRecoverMode, BackupSettings, BackupType, Configuration, RestoreSettings},
+            config::{
+                AutoRecoverMode, BackupSettings, BackupType, Configuration, RestoreSettings,
+                ROOT_PASSWORD_MIN_LEN,
+            },
             core::{
                 system_db::{SystemDatabase, VerifyUser},
                 EntityIDRef, GNSData, GlobalNS,
@@ -72,7 +75,8 @@ use {
         gns_log::{FSpecSystemDatabaseV1, GNSDriver},
         mdl_journal::ModelDriver,
     },
-    std::path::Path,
+    openssl::{base64, rand::rand_bytes},
+    std::{env, path::Path},
 };
 
 pub(super) mod impls;
@@ -121,7 +125,27 @@ pub fn initialize_new(config: &Configuration) -> RuntimeResult<SELoaded> {
     FileSystem::create_dir_all(DATA_DIR)?;
     let mut gns_driver = impls::gns_log::GNSDriver::create_gns()?;
     let gns = GNSData::empty();
-    let password_hash = rcrypt::hash(&config.auth.root_key, rcrypt::DEFAULT_COST).unwrap();
+    let password_hash = match config.auth.root_key.as_deref() {
+        Some(provided_password) => rcrypt::hash(provided_password, rcrypt::DEFAULT_COST).unwrap(),
+        None => {
+            const VAR_SKYDB_SETUP_ROOT_PASSWORD: &'static str = "SKYDB_SETUP_ROOT_PASSWORD";
+            let pass = match env::var(VAR_SKYDB_SETUP_ROOT_PASSWORD) {
+                Ok(s) => {
+                    info!("AUTH: using 'root' account password from env (`{VAR_SKYDB_SETUP_ROOT_PASSWORD}`)");
+                    s
+                }
+                Err(_) => {
+                    let num_bytes = (ROOT_PASSWORD_MIN_LEN * 3 + 3) / 4;
+                    let mut buf = vec![0; num_bytes];
+                    rand_bytes(&mut buf).unwrap();
+                    let generated_pass = base64::encode_block(&buf);
+                    info!("AUTH: auto generated 'root' account password: `{generated_pass}`");
+                    generated_pass
+                }
+            };
+            rcrypt::hash(pass, rcrypt::DEFAULT_COST).unwrap()
+        }
+    };
     // now go ahead and initialize our root user
     gns_driver.commit_event(CreateUserTxn::new(
         SystemDatabase::ROOT_ACCOUNT,
@@ -252,19 +276,21 @@ pub fn load(cfg: &Configuration) -> RuntimeResult<SELoaded> {
                 model.data_mut().model_mutator().vacuum_stashed();
             }
         }
-        // check if password has changed
-        if gns
-            .sys_db()
-            .verify_user(SystemDatabase::ROOT_ACCOUNT, cfg.auth.root_key.as_bytes())
-            == VerifyUser::IncorrectPassword
-        {
-            // the password was changed
-            warn!("root password changed via configuration");
-            context::set_dmsg("updating password to system database from configuration");
-            let phash = rcrypt::hash(&cfg.auth.root_key, rcrypt::DEFAULT_COST).unwrap();
-            gns_driver.commit_event(AlterUserTxn::new(SystemDatabase::ROOT_ACCOUNT, &phash))?;
-            gns.sys_db()
-                .__raw_alter_user(SystemDatabase::ROOT_ACCOUNT, phash.into_boxed_slice());
+        if let Some(provided_root_password) = cfg.auth.root_key.as_deref() {
+            // check if password has changed
+            if gns.sys_db().verify_user(
+                SystemDatabase::ROOT_ACCOUNT,
+                provided_root_password.as_bytes(),
+            ) == VerifyUser::IncorrectPassword
+            {
+                // the password was changed
+                warn!("root password changed via configuration");
+                context::set_dmsg("updating password to system database from configuration");
+                let phash = rcrypt::hash(&provided_root_password, rcrypt::DEFAULT_COST).unwrap();
+                gns_driver.commit_event(AlterUserTxn::new(SystemDatabase::ROOT_ACCOUNT, &phash))?;
+                gns.sys_db()
+                    .__raw_alter_user(SystemDatabase::ROOT_ACCOUNT, phash.into_boxed_slice());
+            }
         }
         // all done, so now verify presence of data directory
         if !Path::new(DATA_DIR).is_dir() {

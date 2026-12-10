@@ -6,6 +6,11 @@ All changes in this project will be noted in this file.
 
 - Server:
   - Additions:
+    - Improved handling of root passwords:
+      - No longer a required item
+      - On first boot:
+        - can be automatically generated if not specified
+        - can use an optional environment variable `SKYDB_SETUP_ROOT_PASSWORD`
     - Autorecover on startup support (configure with `--autorecover` OR `SKYDB_AUTORECOVER_MODE` or `system.autorecover` in the configuration file)
     - Added `full` and `conservative` repair modes
     - Default repair mode set to `conservative`

@@ -563,7 +563,7 @@ mod util {
     pub(super) fn split_parts(fpath: &str) -> Vec<&str> {
         fpath.split("/").collect()
     }
-    pub(super) fn split_target_and_components(fpath: &str) -> (&str, ComponentIter) {
+    pub(super) fn split_target_and_components(fpath: &str) -> (&str, ComponentIter<'_>) {
         let parts = split_parts(fpath);
         let target = parts.last().unwrap();
         let component_len = parts.len() - 1;
