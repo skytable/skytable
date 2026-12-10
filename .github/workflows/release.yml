@@ -142,9 +142,10 @@ jobs:
           path: artifacts
           merge-multiple: true
 
-      - name: Create release and upload assets
+      - name: Upload assets to release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           TAG_NAME: ${{ env.VERSION }}
         run: |
           gh release upload "$TAG_NAME" artifacts/* --clobber
