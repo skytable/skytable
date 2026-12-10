@@ -22,7 +22,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
-*/
+ */
 
 use {
     self::{
@@ -76,7 +76,7 @@ use {
         mdl_journal::ModelDriver,
     },
     openssl::{base64, rand::rand_bytes},
-    std::path::Path,
+    std::{env, path::Path},
 };
 
 pub(super) mod impls;
@@ -128,14 +128,22 @@ pub fn initialize_new(config: &Configuration) -> RuntimeResult<SELoaded> {
     let password_hash = match config.auth.root_key.as_deref() {
         Some(provided_password) => rcrypt::hash(provided_password, rcrypt::DEFAULT_COST).unwrap(),
         None => {
-            let num_bytes = (ROOT_PASSWORD_MIN_LEN * 3 + 3) / 4;
-            let mut buf = vec![0; num_bytes];
-            rand_bytes(&mut buf).unwrap();
-            let base64_string = base64::encode_block(&buf);
-            // truncate
-            let generated_pass = base64_string[..ROOT_PASSWORD_MIN_LEN].to_string();
-            info!("AUTH: auto generated 'root' account password: `{generated_pass}`");
-            rcrypt::hash(generated_pass, rcrypt::DEFAULT_COST).unwrap()
+            const VAR_SKYDB_SETUP_ROOT_PASSWORD: &'static str = "SKYDB_SETUP_ROOT_PASSWORD";
+            let pass = match env::var(VAR_SKYDB_SETUP_ROOT_PASSWORD) {
+                Ok(s) => {
+                    info!("AUTH: using 'root' account password from env (`{VAR_SKYDB_SETUP_ROOT_PASSWORD}`)");
+                    s
+                }
+                Err(_) => {
+                    let num_bytes = (ROOT_PASSWORD_MIN_LEN * 3 + 3) / 4;
+                    let mut buf = vec![0; num_bytes];
+                    rand_bytes(&mut buf).unwrap();
+                    let generated_pass = base64::encode_block(&buf);
+                    info!("AUTH: auto generated 'root' account password: `{generated_pass}`");
+                    generated_pass
+                }
+            };
+            rcrypt::hash(pass, rcrypt::DEFAULT_COST).unwrap()
         }
     };
     // now go ahead and initialize our root user
