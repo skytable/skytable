@@ -22,7 +22,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
- */
+*/
 
 #![cfg_attr(feature = "nightly", feature(test))]
 
@@ -122,7 +122,7 @@ fn exit(
     }
 }
 
-fn entrypoint(config: engine::config::Configuration) {
+fn entrypoint(config: Option<engine::config::Configuration>) {
     println!("{TEXT}\nSkytable v{VERSION} | {URL}\n");
     let run = || {
         let (pid_file, runtime) = match init() {

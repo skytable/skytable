@@ -23,10 +23,12 @@
  */
 
 use {
-    crate::engine::{ RuntimeResult, fractal::GENERAL_EXECUTOR_WINDOW, storage::JournalRepairMode,
-    }, libsky::cli_utils::{
+    crate::engine::{fractal::GENERAL_EXECUTOR_WINDOW, storage::JournalRepairMode, RuntimeResult},
+    libsky::cli_utils::{
         ArgItem, CliArgsError, CliMultiCommand, CommandLineArgs, MultipleOptions, SingleOption,
-    }, serde::Deserialize, std::{borrow::Borrow, collections::HashMap, fmt, fs, hash::Hash, io, str::FromStr},
+    },
+    serde::Deserialize,
+    std::{borrow::Borrow, collections::HashMap, fmt, fs, hash::Hash, io, str::FromStr},
 };
 
 pub type CfgResult<T> = Result<T, CfgError>;
@@ -44,7 +46,7 @@ pub enum ConfigReturn {
     /// Don't need to do anything. We've output a message and we're good to exit
     HelpMessage(String),
     /// A configuration that we have fully validated was provided
-    Run(Configuration),
+    Run(Option<Configuration>),
     // operations
     /// repair
     Repair(JournalRepairMode),
@@ -59,7 +61,7 @@ impl ConfigReturn {
     #[cfg(test)]
     pub fn into_config(self) -> Configuration {
         match self {
-            Self::Run(c) => c,
+            Self::Run(c) => c.unwrap(),
             _ => panic!(),
         }
     }
@@ -167,19 +169,19 @@ pub fn check_configuration() -> CfgResult<ConfigReturn> {
         config_from_file.is_some(),
     );
     let c = match config_from_cli.or(config_from_env).or(config_from_file) {
-        Some(c) if !(has_cli & has_env & has_file) => c,
-        _ => 
-            return Err(CfgError::Other(format!(
-                "configuration conflict. cli present: {has_cli}, env present: {has_env}, file present: {has_file}",
-            )))
+        Some(c) if !(has_cli & has_env & has_file) => {
+            if has_cli {
+                c.validate::<CsCli>()
+            } else if has_env {
+                c.validate::<CsEnv>()
+            } else {
+                c.validate::<CsFile>()
+            }?;
+            Some(c)
+        },
+        None if !(has_cli & has_env & has_file) => None,
+        _ => return Err(CfgError::Other(format!("configuration conflict. cli present: {has_cli}, env present: {has_env}, file present: {has_file}"))),
     };
-    if has_cli {
-        c.validate::<CsCli>()
-    } else if has_env {
-        c.validate::<CsEnv>()
-    } else {
-        c.validate::<CsFile>()
-    }?;
     Ok(ConfigReturn::Run(c))
 }
 
@@ -207,7 +209,9 @@ where
     let sys_rs_window = args
         .take_optional_one(Cs::KEY_SERVICE_WINDOW)?
         .unwrap_or(GENERAL_EXECUTOR_WINDOW);
-    let sys_autorecover = args.take_optional_one(Cs::KEY_AUTORECOVER)?.unwrap_or(AutoRecoverMode::default());
+    let sys_autorecover = args
+        .take_optional_one(Cs::KEY_AUTORECOVER)?
+        .unwrap_or(AutoRecoverMode::default());
     // tls
     let tls_cert_path = args.take_optional_one_raw(Cs::KEY_TLS_CERT)?;
     let tls_pkey_path = args.take_optional_one_raw(Cs::KEY_TLS_PKEY)?;
@@ -215,8 +219,9 @@ where
     // eps
     let endpoints =
         parse_endpoints::<Cs, _>(&mut args, tls_cert_path, tls_pkey_path, tls_pass_path)?;
-    let ret = match args.take_optional_one_raw(Cs::KEY_AUTH_ROOT_PASSWORD)? {
-        Some(auth_root_password) => Some(Configuration {
+    let auth_root_password = args.take_optional_one_raw(Cs::KEY_AUTH_ROOT_PASSWORD)?;
+    let ret = if start_l != args.0.len() {
+        Some(Configuration {
             mode,
             system: ConfigSystem {
                 reliability_system_window: sys_rs_window,
@@ -227,12 +232,9 @@ where
                 root_key: auth_root_password,
             },
             endpoints,
-        }),
-        None => if start_l != args.0.len() {
-            return Err(CfgError::Missing(Cs::KEY_AUTH_ROOT_PASSWORD))
-        } else {
-            None
-        }
+        })
+    } else {
+        None
     };
     args.ensure_empty::<Cs>()?;
     Ok(ret)
@@ -322,15 +324,16 @@ pub struct Configuration {
 }
 impl Configuration {
     pub fn validate<Cs: ConfigSource>(&self) -> CfgResult<()> {
-        if self.auth.root_key.len() < ROOT_PASSWORD_MIN_LEN {
-            return Err(CfgError::HighLevelError(
-                Cs::SOURCE,
-                format!(
-                    "invalid length for `{}` (expected >= {ROOT_PASSWORD_MIN_LEN} GOT {})",
-                    Cs::KEY_AUTH_ROOT_PASSWORD,
-                    self.auth.root_key.len()
-                ),
-            ));
+        if let Some(len) = self.auth.root_key.as_deref().map(|v| v.len()) {
+            if len <= ROOT_PASSWORD_MIN_LEN {
+                return Err(CfgError::HighLevelError(
+                    Cs::SOURCE,
+                    format!(
+                        "invalid length for `{}` (expected >= {ROOT_PASSWORD_MIN_LEN} GOT {len})",
+                        Cs::KEY_AUTH_ROOT_PASSWORD,
+                    ),
+                ));
+            }
         }
         if self.system.reliability_system_window == 0 {
             return Err(CfgError::HighLevelError(
@@ -342,6 +345,20 @@ impl Configuration {
             ));
         }
         Ok(())
+    }
+    pub fn default() -> Self {
+        Self {
+            mode: ConfigMode::Dev,
+            system: ConfigSystem {
+                reliability_system_window: GENERAL_EXECUTOR_WINDOW,
+                auto_repair_mode: AutoRecoverMode::Disabled,
+            },
+            auth: ConfigAuth {
+                plugin: AuthDriver::Pwd,
+                root_key: None,
+            },
+            endpoints: Self::default_ep(),
+        }
     }
     pub fn default_ep() -> ConfigEndpoint {
         ConfigEndpoint::Insecure(ConfigEndpointTcp {
@@ -369,7 +386,7 @@ pub struct ConfigSystem {
 #[derive(Debug, PartialEq, Deserialize, Clone)]
 pub struct ConfigAuth {
     pub plugin: AuthDriver,
-    pub root_key: String,
+    pub root_key: Option<String>,
 }
 
 // misc types
@@ -523,7 +540,6 @@ impl ConfigEndpointTls {
     subcommand types
 */
 
-
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum BackupType {
     Direct,
@@ -664,7 +680,12 @@ impl CsCli {
                             Some(mode) if mode == "full" => JournalRepairMode::Full,
                             Some(mode) if mode == "conservative" => JournalRepairMode::Conservative,
                             None => JournalRepairMode::Conservative,
-                            Some(mode) => return Err(CfgError::HighLevelError(CsCli::SOURCE, format!("unknown repair mode: {mode}"))),
+                            Some(mode) => {
+                                return Err(CfgError::HighLevelError(
+                                    CsCli::SOURCE,
+                                    format!("unknown repair mode: {mode}"),
+                                ))
+                            }
                         };
                         subcommand.settings().ensure_empty()?;
                         CLIConfigParseReturn::Repair(mode)
@@ -1029,7 +1050,9 @@ where
     {
         match self.take_optional_one_raw(k)? {
             None => Ok(None),
-            Some(v) => FromStr::from_str(&v).map(Some).map_err(|e| CfgError::ParseError(k, format!("{e}")))
+            Some(v) => FromStr::from_str(&v)
+                .map(Some)
+                .map_err(|e| CfgError::ParseError(k, format!("{e}"))),
         }
     }
 }
@@ -1039,7 +1062,9 @@ mod cfg_file {
         super::{
             AuthDriver, CfgResult, ConfigAuth, ConfigEndpoint, ConfigEndpointTcp,
             ConfigEndpointTls, ConfigMode, ConfigSystem, Configuration,
-        }, crate::engine::{config::AutoRecoverMode, fractal::GENERAL_EXECUTOR_WINDOW}, serde::Deserialize,
+        },
+        crate::engine::{config::AutoRecoverMode, fractal::GENERAL_EXECUTOR_WINDOW},
+        serde::Deserialize,
     };
 
     #[derive(Debug, PartialEq, Deserialize)]
@@ -1062,11 +1087,15 @@ mod cfg_file {
                     .flatten()
                     .unwrap_or(ConfigMode::Dev),
                 system: ConfigSystem {
-                    reliability_system_window: system.as_ref()
+                    reliability_system_window: system
+                        .as_ref()
                         .map(|sys| sys.rs_window)
                         .flatten()
                         .unwrap_or(GENERAL_EXECUTOR_WINDOW),
-                    auto_repair_mode: system.map(|sys| sys.autorecover).flatten().unwrap_or(AutoRecoverMode::default())
+                    auto_repair_mode: system
+                        .map(|sys| sys.autorecover)
+                        .flatten()
+                        .unwrap_or(AutoRecoverMode::default()),
                 },
                 auth: ConfigAuth {
                     plugin: auth.plugin.unwrap_or(AuthDriver::Pwd),
@@ -1113,7 +1142,7 @@ mod cfg_file {
     #[derive(Debug, PartialEq, Deserialize)]
     pub struct DecodedAuth {
         plugin: Option<AuthDriver>,
-        root_pass: String,
+        root_pass: Option<String>,
     }
 
     // ep

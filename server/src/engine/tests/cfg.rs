@@ -325,7 +325,10 @@ impl Configuration {
 
 impl ConfigAuth {
     pub fn new(plugin: AuthDriver, root_key: String) -> Self {
-        Self { plugin, root_key }
+        Self {
+            plugin,
+            root_key: Some(root_key),
+        }
     }
 }
 impl ConfigEndpointTcp {
