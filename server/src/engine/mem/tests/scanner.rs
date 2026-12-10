@@ -26,7 +26,7 @@
 
 use crate::engine::mem::scanner::{BufferedScanner, ScannerDecodeResult};
 
-fn s(b: &[u8]) -> BufferedScanner {
+fn s(b: &[u8]) -> BufferedScanner<'_> {
     BufferedScanner::new(b)
 }
 
