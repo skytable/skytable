@@ -207,6 +207,7 @@ where
     let sys_rs_window = args
         .take_optional_one(Cs::KEY_SERVICE_WINDOW)?
         .unwrap_or(GENERAL_EXECUTOR_WINDOW);
+    let sys_autorecover = args.take_optional_one(Cs::KEY_AUTORECOVER)?.unwrap_or(AutoRecoverMode::default());
     // tls
     let tls_cert_path = args.take_optional_one_raw(Cs::KEY_TLS_CERT)?;
     let tls_pkey_path = args.take_optional_one_raw(Cs::KEY_TLS_PKEY)?;
@@ -219,6 +220,7 @@ where
             mode,
             system: ConfigSystem {
                 reliability_system_window: sys_rs_window,
+                auto_repair_mode: sys_autorecover,
             },
             auth: ConfigAuth {
                 plugin: auth_driver,
@@ -361,6 +363,7 @@ pub enum ConfigEndpoint {
 pub struct ConfigSystem {
     /// time window in seconds for the reliability system to kick-in automatically
     pub reliability_system_window: u64,
+    pub auto_repair_mode: AutoRecoverMode,
 }
 
 #[derive(Debug, PartialEq, Deserialize, Clone)]
@@ -370,6 +373,43 @@ pub struct ConfigAuth {
 }
 
 // misc types
+
+#[derive(Debug, PartialEq, Deserialize, Clone, Copy)]
+/// The autorecover mode
+pub enum AutoRecoverMode {
+    #[serde(rename = "disabled")]
+    Disabled,
+    #[serde(rename = "conservative")]
+    Conservative,
+    #[serde(rename = "full")]
+    Full,
+}
+impl AutoRecoverMode {
+    pub fn into_jrnl_repair_mode(self) -> Option<JournalRepairMode> {
+        match self {
+            AutoRecoverMode::Disabled => None,
+            AutoRecoverMode::Conservative => Some(JournalRepairMode::Conservative),
+            AutoRecoverMode::Full => Some(JournalRepairMode::Full),
+        }
+    }
+}
+
+impl Default for AutoRecoverMode {
+    fn default() -> Self {
+        Self::Disabled
+    }
+}
+impl FromStr for AutoRecoverMode {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "disabled" => Ok(Self::Disabled),
+            "conservative" => Ok(Self::Conservative),
+            "full" => Ok(Self::Full),
+            _ => Err(format!("invalid config mode: {s}")),
+        }
+    }
+}
 
 #[derive(Debug, PartialEq, Deserialize, Clone, Copy)]
 /// The configuration mode
@@ -731,6 +771,7 @@ impl ConfigSource for CsCli {
     const KEY_ENDPOINTS: &'static str = "endpoint";
     const KEY_RUN_MODE: &'static str = "mode";
     const KEY_SERVICE_WINDOW: &'static str = "service-window";
+    const KEY_AUTORECOVER: &'static str = "autorecover";
 }
 
 pub struct CsEnv;
@@ -809,6 +850,7 @@ impl ConfigSource for CsEnv {
     const KEY_ENDPOINTS: &'static str = "SKYDB_ENDPOINTS";
     const KEY_RUN_MODE: &'static str = "SKYDB_RUN_MODE";
     const KEY_SERVICE_WINDOW: &'static str = "SKYDB_SERVICE_WINDOW";
+    const KEY_AUTORECOVER: &'static str = "SKYDB_AUTORECOVER_MODE";
     const SOURCE: ConfigSourceName = ConfigSourceName::Env;
 }
 
@@ -849,6 +891,7 @@ impl ConfigSource for CsFile {
     const KEY_ENDPOINTS: &'static str = "endpoints";
     const KEY_RUN_MODE: &'static str = "system.mode";
     const KEY_SERVICE_WINDOW: &'static str = "system.service_window";
+    const KEY_AUTORECOVER: &'static str = "system.autorecover";
     const SOURCE: ConfigSourceName = ConfigSourceName::File;
 }
 
@@ -886,7 +929,7 @@ pub trait ConfigSource {
             /*auth*/ KEY_AUTH_DRIVER, KEY_AUTH_ROOT_PASSWORD,
             /*eps*/ KEY_ENDPOINTS,
             /*tls*/ KEY_TLS_CERT, KEY_TLS_PKEY, KEY_TLS_PKEY_PASS,
-            /*sys*/ KEY_RUN_MODE, KEY_SERVICE_WINDOW
+            /*sys*/ KEY_AUTORECOVER, KEY_RUN_MODE, KEY_SERVICE_WINDOW
         ]
     );
 }
@@ -996,9 +1039,7 @@ mod cfg_file {
         super::{
             AuthDriver, CfgResult, ConfigAuth, ConfigEndpoint, ConfigEndpointTcp,
             ConfigEndpointTls, ConfigMode, ConfigSystem, Configuration,
-        },
-        crate::engine::fractal::GENERAL_EXECUTOR_WINDOW,
-        serde::Deserialize,
+        }, crate::engine::{config::AutoRecoverMode, fractal::GENERAL_EXECUTOR_WINDOW}, serde::Deserialize,
     };
 
     #[derive(Debug, PartialEq, Deserialize)]
@@ -1021,10 +1062,11 @@ mod cfg_file {
                     .flatten()
                     .unwrap_or(ConfigMode::Dev),
                 system: ConfigSystem {
-                    reliability_system_window: system
+                    reliability_system_window: system.as_ref()
                         .map(|sys| sys.rs_window)
                         .flatten()
                         .unwrap_or(GENERAL_EXECUTOR_WINDOW),
+                    auto_repair_mode: system.map(|sys| sys.autorecover).flatten().unwrap_or(AutoRecoverMode::default())
                 },
                 auth: ConfigAuth {
                     plugin: auth.plugin.unwrap_or(AuthDriver::Pwd),
@@ -1066,6 +1108,7 @@ mod cfg_file {
     pub struct DecodedSystemConfig {
         mode: Option<ConfigMode>,
         rs_window: Option<u64>,
+        autorecover: Option<AutoRecoverMode>,
     }
     #[derive(Debug, PartialEq, Deserialize)]
     pub struct DecodedAuth {

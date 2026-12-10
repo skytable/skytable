@@ -1189,7 +1189,8 @@ impl<J: RawJournalAdapter> RawJournalReader<J> {
         match e.kind() {
             ErrorKind::IoError(ioe)
                 if ioe.kind() == IoErrorKind::UnexpectedEof
-                    && self.state == JournalState::AwaitingEvent =>
+                    && self.state == JournalState::AwaitingEvent
+                    && self.tr.is_eof() =>
             {
                 // yes, we can fix this. emit close
                 // prep

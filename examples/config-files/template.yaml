@@ -1,6 +1,7 @@
 system:
   mode: prod
   rs_window: 600
+  autorecover: disabled
 
 auth:
   plugin: pwd

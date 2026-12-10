@@ -6,6 +6,7 @@ All changes in this project will be noted in this file.
 
 - Server:
   - Additions:
+    - Autorecover on startup support (configure with `--autorecover` OR `SKYDB_AUTORECOVER_MODE` or `system.autorecover` in the configuration file)
     - Added `full` and `conservative` repair modes
     - Default repair mode set to `conservative`
   - Fixes:

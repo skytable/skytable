@@ -26,9 +26,9 @@
 
 use crate::{
     engine::config::{
-        self, AuthDriver, CLIConfigParseReturn, ConfigAuth, ConfigEndpoint, ConfigEndpointTcp,
-        ConfigEndpointTls, ConfigMode, ConfigReturn, ConfigSystem, Configuration, CsCli, CsEnv,
-        CsFile, ParsedRawArgs, TXT_HELP,
+        self, AuthDriver, AutoRecoverMode, CLIConfigParseReturn, ConfigAuth, ConfigEndpoint,
+        ConfigEndpointTcp, ConfigEndpointTls, ConfigMode, ConfigReturn, ConfigSystem,
+        Configuration, CsCli, CsEnv, CsFile, ParsedRawArgs, TXT_HELP,
     },
     util::test_utils::with_files,
 };
@@ -122,7 +122,7 @@ fn parse_validate_cli_args() {
                         )
                     ),
                     ConfigMode::Dev,
-                    ConfigSystem::new(600),
+                    ConfigSystem::new(600, AutoRecoverMode::default()),
                     ConfigAuth::new(AuthDriver::Pwd, "password12345678".into())
                 )
             )
@@ -243,7 +243,7 @@ fn parse_validate_env_args() {
                         )
                     ),
                     ConfigMode::Dev,
-                    ConfigSystem::new(600),
+                    ConfigSystem::new(600, AutoRecoverMode::default()),
                     ConfigAuth::new(AuthDriver::Pwd, "password12345678".into())
                 )
             )
@@ -295,7 +295,7 @@ fn test_config_file() {
                         )
                     ),
                     ConfigMode::Dev,
-                    ConfigSystem::new(600),
+                    ConfigSystem::new(600, AutoRecoverMode::default()),
                     ConfigAuth::new(AuthDriver::Pwd, "password12345678".into())
                 )
             )
@@ -351,9 +351,10 @@ impl ConfigEndpointTls {
 }
 
 impl ConfigSystem {
-    pub fn new(reliability_system_window: u64) -> Self {
+    pub fn new(reliability_system_window: u64, auto_repair_mode: AutoRecoverMode) -> Self {
         Self {
             reliability_system_window,
+            auto_repair_mode,
         }
     }
 }
