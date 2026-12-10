@@ -265,7 +265,7 @@ fn emulate_sequentially_varying_single_corruption(
                     &corrupted_journal_path,
                     &sdb,
                     JournalSettings::default(),
-                    JournalRepairMode::Simple,
+                    JournalRepairMode::Full,
                 );
             }
             {

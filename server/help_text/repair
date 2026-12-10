@@ -15,6 +15,9 @@ Details:
 
 Usage: skyd repair
 
+Options:
+  --mode <mode>                 Set the repair mode. (full/conservative)
+
 Informational flags:
   -h, --help                    Display this help menu and exit.
   -v, --version                 Display the version number and exit.
@@ -27,5 +30,6 @@ Notes:
     any files that are found to have any issues
     - All data is backed up prior to compaction in the 'backups/' directory in a folder
     named using the following template 'YYYYMMDD_HHMMSS-before-recovery-process'
+    - The default repair mode is `conservative`
 
 {further_assistance}

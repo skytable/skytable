@@ -23,13 +23,10 @@
  */
 
 use {
-    crate::engine::{ fractal::GENERAL_EXECUTOR_WINDOW, RuntimeResult,
-    },
-    libsky::cli_utils::{
+    crate::engine::{ RuntimeResult, fractal::GENERAL_EXECUTOR_WINDOW, storage::JournalRepairMode,
+    }, libsky::cli_utils::{
         ArgItem, CliArgsError, CliMultiCommand, CommandLineArgs, MultipleOptions, SingleOption,
-    },
-    serde::Deserialize,
-    std::{borrow::Borrow, collections::HashMap, fmt, fs, hash::Hash, io, str::FromStr},
+    }, serde::Deserialize, std::{borrow::Borrow, collections::HashMap, fmt, fs, hash::Hash, io, str::FromStr},
 };
 
 pub type CfgResult<T> = Result<T, CfgError>;
@@ -50,7 +47,7 @@ pub enum ConfigReturn {
     Run(Configuration),
     // operations
     /// repair
-    Repair,
+    Repair(JournalRepairMode),
     /// compact
     Compact,
     /// backup
@@ -80,7 +77,7 @@ pub enum CLIConfigParseReturn<T> {
     /// We yielded a config
     YieldedConfig(T),
     /// a repair was requested
-    Repair,
+    Repair(JournalRepairMode),
     /// a compact operation was requested
     Compact,
     /// a backup operation was requested
@@ -115,7 +112,7 @@ pub fn check_configuration() -> CfgResult<ConfigReturn> {
                 libsky::variables::VERSION
             )));
         }
-        CLIConfigParseReturn::Repair => return Ok(ConfigReturn::Repair),
+        CLIConfigParseReturn::Repair(mode) => return Ok(ConfigReturn::Repair(mode)),
         CLIConfigParseReturn::YieldedConfig(cfg) => Some(cfg),
         CLIConfigParseReturn::Backup(bkp) => return Ok(ConfigReturn::Backup(bkp)),
         CLIConfigParseReturn::Restore(restore) => return Ok(ConfigReturn::Restore(restore)),
@@ -196,7 +193,7 @@ pub fn parse_configuration_from_argmap<Cs, K>(
 ) -> CfgResult<Option<Configuration>>
 where
     Cs: ConfigSource,
-    K: Borrow<str> + Eq + Hash,
+    K: Borrow<str> + Eq + Hash + fmt::Debug,
 {
     let start_l = args.0.len();
     // auth
@@ -217,9 +214,8 @@ where
     // eps
     let endpoints =
         parse_endpoints::<Cs, _>(&mut args, tls_cert_path, tls_pkey_path, tls_pass_path)?;
-    let ret = if start_l != args.0.len() {
-        let auth_root_password = args.take_one(Cs::KEY_AUTH_ROOT_PASSWORD)?;
-        Some(Configuration {
+    let ret = match args.take_optional_one_raw(Cs::KEY_AUTH_ROOT_PASSWORD)? {
+        Some(auth_root_password) => Some(Configuration {
             mode,
             system: ConfigSystem {
                 reliability_system_window: sys_rs_window,
@@ -229,9 +225,12 @@ where
                 root_key: auth_root_password,
             },
             endpoints,
-        })
-    } else {
-        None
+        }),
+        None => if start_l != args.0.len() {
+            return Err(CfgError::Missing(Cs::KEY_AUTH_ROOT_PASSWORD))
+        } else {
+            None
+        }
     };
     args.ensure_empty::<Cs>()?;
     Ok(ret)
@@ -245,7 +244,7 @@ fn parse_endpoints<Cs, K>(
 ) -> CfgResult<ConfigEndpoint>
 where
     Cs: ConfigSource,
-    K: Borrow<str> + Eq + Hash,
+    K: Borrow<str> + Eq + Hash + fmt::Debug,
 {
     match args.take_optional_raw(Cs::KEY_ENDPOINTS) {
         Some(eps) => {
@@ -484,6 +483,7 @@ impl ConfigEndpointTls {
     subcommand types
 */
 
+
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum BackupType {
     Direct,
@@ -616,12 +616,18 @@ impl CsCli {
             CliMultiCommand::Version(_) | CliMultiCommand::SubcommandVersion(_, _) => {
                 CLIConfigParseReturn::Version
             }
-            CliMultiCommand::Subcommand(command, subcommand) => {
+            CliMultiCommand::Subcommand(command, mut subcommand) => {
                 command.ensure_empty()?;
                 match subcommand.name() {
                     "repair" => {
+                        let mode = match subcommand.settings_mut().take_option("mode")? {
+                            Some(mode) if mode == "full" => JournalRepairMode::Full,
+                            Some(mode) if mode == "conservative" => JournalRepairMode::Conservative,
+                            None => JournalRepairMode::Conservative,
+                            Some(mode) => return Err(CfgError::HighLevelError(CsCli::SOURCE, format!("unknown repair mode: {mode}"))),
+                        };
                         subcommand.settings().ensure_empty()?;
-                        CLIConfigParseReturn::Repair
+                        CLIConfigParseReturn::Repair(mode)
                     }
                     "compact" => {
                         subcommand.settings().ensure_empty()?;
@@ -948,7 +954,7 @@ impl<K: Eq + Hash> PartialEq for ParsedRawArgs<K> {
         self.0 == other.0
     }
 }
-impl<K> ParsedRawArgs<K> {
+impl<K: fmt::Debug> ParsedRawArgs<K> {
     pub fn ensure_empty<Cs: ConfigSource>(&self) -> CfgResult<()> {
         if self.0.is_empty() {
             Ok(())
@@ -962,7 +968,7 @@ impl<K> ParsedRawArgs<K> {
 }
 impl<K> ParsedRawArgs<K>
 where
-    K: Eq + Hash + Borrow<str>,
+    K: Eq + Hash + Borrow<str> + fmt::Debug,
 {
     pub fn take_optional_raw(&mut self, k: &'static str) -> Option<Vec<String>> {
         self.0.remove(k)
@@ -978,20 +984,10 @@ where
     where
         T::Err: fmt::Display,
     {
-        self.take_optional_one_raw(k)?
-            .map(|s| {
-                FromStr::from_str(&s)
-                    .map(Some)
-                    .map_err(|e| CfgError::ParseError(k, format!("{e}")))
-            })
-            .ok_or(CfgError::Missing(k))
-            .flatten()
-    }
-    pub fn take_one<T: FromStr>(&mut self, k: &'static str) -> CfgResult<T>
-    where
-        T::Err: fmt::Display,
-    {
-        self.take_optional_one(k)?.ok_or(CfgError::Missing(k))
+        match self.take_optional_one_raw(k)? {
+            None => Ok(None),
+            Some(v) => FromStr::from_str(&v).map(Some).map_err(|e| CfgError::ParseError(k, format!("{e}")))
+        }
     }
 }
 

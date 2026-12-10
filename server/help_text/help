@@ -34,7 +34,7 @@ Options:
                                 This option can be repeated to define multiple endpoints.
   --service-window <seconds>    Set the time window for the background service in seconds.
   --auth <plugin_name>          Identify the authentication plugin by name.
-  --mode <dev/prod>             Set the operational mode. Note: This option is mandatory.
+  --mode <dev/prod>             Set the operational mode.
   --auth-plugin <plugin>        Set the auth plugin. `pwd` is a supported option
   --auth-root-password <pass>   Set the root password
 

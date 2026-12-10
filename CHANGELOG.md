@@ -4,15 +4,18 @@ All changes in this project will be noted in this file.
 
 ## Version 0.8.5
 
-### Fixes
-
 - Server:
-  - Fix panic in handshake when invalid length (OF) supplied
-  - Fix panic in `sysctl create user ...` and `sysctl alter user ...` when using empty passwords
+  - Additions:
+    - Added `full` and `conservative` repair modes
+    - Default repair mode set to `conservative`
+  - Fixes:
+    - Fix panic in handshake when invalid length (OF) supplied
+    - Fix panic in `sysctl create user ...` and `sysctl alter user ...` when using empty passwords
 - CLI:
-  - Fix args handling
-  - Fix backtick issue in binary input
-  - Fix password handling
+  - Fixes:
+    - Fix args handling
+    - Fix backtick issue in binary input
+    - Fix password handling
 
 ## Version 0.8.4
 

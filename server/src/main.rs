@@ -22,7 +22,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
-*/
+ */
 
 #![cfg_attr(feature = "nightly", feature(test))]
 
@@ -70,7 +70,9 @@ fn main() {
             ConfigReturn::HelpMessage(msg) => {
                 exit!(eprintln!("{msg}"), 0x00)
             }
-            ConfigReturn::Repair => return self::exec_subcommand("repair", engine::repair, false),
+            ConfigReturn::Repair(mode) => {
+                return self::exec_subcommand("repair", move || engine::repair(mode), false)
+            }
             ConfigReturn::Compact => {
                 return self::exec_subcommand("compact", engine::compact, false)
             }

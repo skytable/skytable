@@ -22,7 +22,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
-*/
+ */
 
 use {
     self::{
@@ -236,7 +236,8 @@ pub fn load(cfg: &Configuration) -> RuntimeResult<SELoaded> {
     invoke repair
 */
 
-pub fn repair() -> RuntimeResult<()> {
+pub fn repair(mode: JournalRepairMode) -> RuntimeResult<()> {
+    info!("beginning repair (mode={})", mode.common_name());
     full_backup("before-recovery-process", BackupContext::BeforeRepair)?;
     // check and attempt repair: GNS
     let gns = GNSData::empty();
@@ -246,7 +247,7 @@ pub fn repair() -> RuntimeResult<()> {
             GNS_PATH,
             &gns,
             JournalSettings::default(),
-            JournalRepairMode::Simple,
+            mode,
         )?,
         "GNS",
     );
@@ -269,7 +270,7 @@ pub fn repair() -> RuntimeResult<()> {
                     &model_data_file_path,
                     model.data(),
                     JournalSettings::default(),
-                    JournalRepairMode::Simple,
+                    mode,
                 )?,
                 &model_data_file_path,
             )

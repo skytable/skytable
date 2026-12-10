@@ -22,7 +22,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
-*/
+ */
 
 mod compaction;
 mod journal_ops;
@@ -36,13 +36,17 @@ use {
         RawJournalAdapterEvent, RawJournalWriter,
     },
     crate::engine::{
-        error::StorageError,
+        error::{ErrorKind, StorageError},
         storage::{
             common::{checksum::SCrc64, sdss::sdss_r1::rw::TrackedReader},
             v2::{
                 impls::gns_log::FSpecSystemDatabaseV1,
-                raw::journal::raw::{JournalReaderTraceEvent, JournalWriterTraceEvent},
+                raw::journal::{
+                    raw::{JournalReaderTraceEvent, JournalWriterTraceEvent},
+                    repair_journal,
+                },
             },
+            JournalRepairMode,
         },
         RuntimeResult,
     },
@@ -367,4 +371,59 @@ fn jw_state() {
             JournalWriterTraceEvent::ReinitializeComplete,
         ]
     );
+}
+
+#[test]
+fn repair_conservative() {
+    let expected: Vec<String> = intovec!["mycutekey", "anothercutekey", "supercutekey"];
+    {
+        let mut jrnl = create_journal::<SimpleDBJournal>("repair_conservative").unwrap();
+        for key in expected.iter() {
+            jrnl.commit_event(DbEventPush(key)).unwrap();
+        }
+        drop(jrnl);
+        let db = SimpleDB::new();
+        assert_eq!(
+            *open_journal::<SimpleDBJournal>(
+                "repair_conservative",
+                &db,
+                JournalSettings::default()
+            )
+            .unwrap_err()
+            .kind(),
+            ErrorKind::IoError(std::io::ErrorKind::UnexpectedEof.into())
+        );
+        assert_eq!(db.data.borrow().clone(), expected);
+    }
+    // now repair
+    {
+        let db = SimpleDB::new();
+        let _ = repair_journal::<SimpleDBJournal>(
+            "repair_conservative",
+            &db,
+            JournalSettings::default(),
+            JournalRepairMode::Conservative,
+        )
+        .unwrap();
+    }
+    // reopen
+    {
+        let db = SimpleDB::new();
+        let (mut jrnl, _) =
+            open_journal::<SimpleDBJournal>("repair_conservative", &db, JournalSettings::default())
+                .unwrap();
+        assert_eq!(db.data.borrow().clone(), expected);
+        jrnl.commit_event(DbEventPush("omg")).unwrap();
+        RawJournalWriter::close_driver(&mut jrnl).unwrap();
+    }
+    // reopen
+    {
+        let db = SimpleDB::new();
+        let _ =
+            open_journal::<SimpleDBJournal>("repair_conservative", &db, JournalSettings::default())
+                .unwrap();
+        let data = db.data.borrow();
+        assert_eq!(&data[..expected.len()], expected);
+        assert_eq!(data[expected.len()], "omg");
+    }
 }

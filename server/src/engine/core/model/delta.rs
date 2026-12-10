@@ -115,7 +115,7 @@ impl DeltaState {
     pub fn resolve_iter_since(
         &self,
         current_version: DeltaVersion,
-    ) -> Range<DeltaVersion, SchemaDeltaPart> {
+    ) -> Range<'_, DeltaVersion, SchemaDeltaPart> {
         self.schema_deltas.range(current_version.step()..)
     }
     pub fn schema_current_version(&self) -> DeltaVersion {
