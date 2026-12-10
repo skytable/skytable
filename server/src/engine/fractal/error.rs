@@ -27,7 +27,7 @@
 use {
     super::context::{self, Dmsg, Subsystem},
     crate::engine::{
-        config::ConfigError,
+        config::CfgError,
         error::{ErrorKind, StorageError, TransactionError},
     },
     core::fmt,
@@ -328,8 +328,8 @@ impl From<TransactionError> for Error {
     }
 }
 
-impl From<ConfigError> for Error {
-    fn from(e: ConfigError) -> Self {
+impl From<CfgError> for Error {
+    fn from(e: CfgError) -> Self {
         Self::with_origin(ErrorKind::Config(e), Subsystem::Init)
     }
 }
@@ -354,6 +354,6 @@ impl IntoError for TransactionError {
 
 impl From<libsky::cli_utils::CliArgsError> for Error {
     fn from(e: libsky::cli_utils::CliArgsError) -> Self {
-        Self::with_origin(ErrorKind::Config(ConfigError::from(e)), Subsystem::Init)
+        Self::with_origin(ErrorKind::Config(CfgError::from(e)), Subsystem::Init)
     }
 }

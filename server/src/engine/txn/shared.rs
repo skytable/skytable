@@ -85,7 +85,7 @@ impl<'a> ModelIDRef<'a> {
             model_version,
         }
     }
-    pub fn space_id(&self) -> SpaceIDRef {
+    pub fn space_id(&self) -> SpaceIDRef<'_> {
         self.space_id
     }
     pub fn model_name(&self) -> &str {

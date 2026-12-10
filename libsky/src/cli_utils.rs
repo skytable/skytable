@@ -37,7 +37,7 @@ pub type CliResult<T> = Result<T, CliArgsError>;
 pub type SingleOption = HashMap<String, String>;
 pub type MultipleOptions = HashMap<String, Vec<String>>;
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub enum CliArgsError {
     ArgFmtError(String),
     DuplicateFlag(String),

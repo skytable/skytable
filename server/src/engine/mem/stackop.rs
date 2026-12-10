@@ -53,7 +53,7 @@ impl<const N: usize> ByteStack<N> {
     }
     #[inline(always)]
     pub const fn read_word(&self, position: usize) -> u16 {
-        unsafe { core::mem::transmute([self.read_byte(position), self.read_byte(position + 1)]) }
+        unsafe { u16::from_ne_bytes([self.read_byte(position), self.read_byte(position + 1)]) }
     }
     #[inline(always)]
     pub const fn read_dword(&self, position: usize) -> u32 {

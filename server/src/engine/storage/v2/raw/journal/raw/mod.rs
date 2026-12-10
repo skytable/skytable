@@ -22,7 +22,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
-*/
+ */
 
 #[cfg(test)]
 mod tests;
@@ -1130,9 +1130,20 @@ impl<J: RawJournalAdapter> RawJournalReader<J> {
     }
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone, Copy)]
 pub enum JournalRepairMode {
-    Simple,
+    /// repair fully
+    Full,
+    /// only repair an explicit crash
+    Conservative,
+}
+impl JournalRepairMode {
+    pub const fn common_name(&self) -> &str {
+        match self {
+            JournalRepairMode::Full => "full",
+            JournalRepairMode::Conservative => "conservative",
+        }
+    }
 }
 
 impl<J: RawJournalAdapter> RawJournalReader<J> {
@@ -1165,10 +1176,67 @@ impl<J: RawJournalAdapter> RawJournalReader<J> {
         } else {
             self.tr.cached_size() - self.last_txn_offset
         };
-        let repair_result = RepairResult::UnspecifiedLoss(lost);
         match repair_mode {
-            JournalRepairMode::Simple => {}
+            JournalRepairMode::Full => self.start_repair_comprehensive(e, lost),
+            JournalRepairMode::Conservative => self.start_repair_crashonly(e, lost),
         }
+    }
+    fn start_repair_crashonly(
+        self,
+        e: Error,
+        lost: u64,
+    ) -> RuntimeResult<(RepairResult, JournalInitializer, SdssFile<J::Spec>)> {
+        match e.kind() {
+            ErrorKind::IoError(ioe)
+                if ioe.kind() == IoErrorKind::UnexpectedEof
+                    && self.state == JournalState::AwaitingEvent
+                    && self.tr.is_eof() =>
+            {
+                // yes, we can fix this. emit close
+                // prep
+                let drv_close = DriverEvent::new(
+                    if self.last_txn_offset == 0 {
+                        // no event occurred
+                        0
+                    } else {
+                        // something happened prior to this, so we'll use an incremented ID for this event
+                        self.last_txn_id + 1
+                    } as u128,
+                    DriverEventKind::Closed,
+                    self.last_txn_checksum,
+                    self.last_txn_offset,
+                    self.last_txn_id,
+                );
+                let drv_close_event = drv_close.encode_self();
+                self.tr.checksum().update(&drv_close_event);
+                //
+                let jinit_cursor = self.last_txn_offset + DriverEvent::FULL_EVENT_SIZE as u64;
+                let jinit_last_txn_offset = jinit_cursor; // same as cursor
+                let jinit_event_id = self.last_txn_id + 2; // since we already used +1
+                let jinit_checksum = self.tr.checksum();
+                // emit
+                let mut base_log = self.tr.into_inner();
+                base_log.fsynced_write(&drv_close_event)?;
+                Ok((
+                    RepairResult::UnspecifiedLoss(lost),
+                    JournalInitializer::new(
+                        jinit_cursor,
+                        jinit_checksum,
+                        jinit_event_id,
+                        jinit_last_txn_offset,
+                    ),
+                    base_log,
+                ))
+            }
+            _ => return Err(e),
+        }
+    }
+    fn start_repair_comprehensive(
+        self,
+        e: Error,
+        lost: u64,
+    ) -> RuntimeResult<(RepairResult, JournalInitializer, SdssFile<J::Spec>)> {
+        let repair_result = RepairResult::UnspecifiedLoss(lost);
         // now it's our task to determine exactly what happened
         match e.kind() {
             ErrorKind::IoError(io) => match io.kind() {
@@ -1236,7 +1304,7 @@ impl<J: RawJournalAdapter> RawJournalReader<J> {
         /*
             see what needs to be done next
         */
-        match self.state {
+        let did_add = match self.state {
             JournalState::AwaitingEvent
             | JournalState::AwaitingServerEvent
             | JournalState::AwaitingClose => {
@@ -1260,14 +1328,16 @@ impl<J: RawJournalAdapter> RawJournalReader<J> {
                 let drv_close_event = drv_close.encode_self();
                 last_logged_checksum.update(&drv_close_event);
                 base_log.fsynced_write(&drv_close_event)?;
+                true
             }
             JournalState::AwaitingReopen => {
                 // extra bytes indicating low to severe corruption; last event is a close, so with the revert the log is now clean
+                false
             }
-        }
+        };
         let jinit_cursor = known_event_offset + DriverEvent::FULL_EVENT_SIZE as u64;
         let jinit_last_txn_offset = jinit_cursor; // same as cursor
-        let jinit_event_id = known_event_id + 2; // since we already used +1
+        let jinit_event_id = known_event_id + did_add as u64 + 1; // since we already used +1
         let jinit_checksum = last_logged_checksum;
         Ok((
             repair_result,
@@ -1315,7 +1385,9 @@ impl<J: RawJournalAdapter> RawJournalReader<J> {
                         Err(e) => return Err(e),
                     }
                 }
-                None => return Err(StorageError::RawJournalDecodeEventCorruptedMetadata.into()),
+                None => {
+                    return Err(StorageError::RawJournalDecodeEventCorruptedMetadata.into());
+                }
             }
         }
         self.state = JournalState::AwaitingClose;

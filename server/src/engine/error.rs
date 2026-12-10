@@ -22,9 +22,9 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
-*/
+ */
 
-use {super::config::ConfigError, crate::util::os::SysIOError, std::fmt};
+use {super::config::CfgError, crate::util::os::SysIOError, std::fmt};
 
 pub type RuntimeResult<T> = Result<T, super::fractal::error::Error>;
 pub type QueryResult<T> = Result<T, QueryError>;
@@ -73,7 +73,7 @@ pub enum QueryError {
     /// an unknown field was attempted to be accessed/modified/...
     QExecUnknownField = 101,
     /// invalid property for an object
-    QExecDdlInvalidProperties = 102,
+    QExecObjectInvalidProperties = 102,
     /// create space/model, but the object already exists
     QExecDdlObjectAlreadyExists = 103,
     /// an object that was attempted to be removed is non-empty, and for this object, removals require it to be empty
@@ -140,7 +140,7 @@ pub enum ErrorKind {
     /// other errors
     Other(String),
     /// configuration errors
-    Config(ConfigError),
+    Config(CfgError),
 }
 
 impl fmt::Display for ErrorKind {

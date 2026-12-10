@@ -22,10 +22,10 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
-*/
+ */
 
 use {
-    self::raw::{CommitPreference, RawJournalAdapterEvent, RawJournalWriter},
+    self::raw::{CommitPreference, RawJournalAdapterEvent},
     crate::{
         engine::{
             error::StorageError,
@@ -49,7 +49,8 @@ mod tests;
 pub use raw::{
     compact_journal, compact_journal_direct, create_journal, open_journal, read_journal,
     repair_journal, JournalHeuristics, JournalRepairMode, JournalSettings, JournalStats,
-    RawJournalAdapter, RawJournalAdapterEvent as JournalAdapterEvent, RepairResult,
+    RawJournalAdapter, RawJournalAdapterEvent as JournalAdapterEvent, RawJournalWriter,
+    RepairResult,
 };
 
 /*

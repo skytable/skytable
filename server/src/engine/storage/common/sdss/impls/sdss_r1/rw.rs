@@ -215,7 +215,7 @@ impl<S: FileSpecV1> TrackedReader<S> {
 }
 
 impl<S: FileSpecV1> TrackedReader<S> {
-    pub fn context(&mut self) -> TrackedReaderContext<S> {
+    pub fn context(&mut self) -> TrackedReaderContext<'_, S> {
         TrackedReaderContext {
             tr: self,
             p_checksum: SCrc64::new(),

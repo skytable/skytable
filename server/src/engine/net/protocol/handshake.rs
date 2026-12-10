@@ -22,7 +22,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
-*/
+ */
 
 use crate::{
     engine::mem::scanner::{BufferedScanner, ScannerDecodeResult},
@@ -344,32 +344,6 @@ impl<'a> CHandshake<'a> {
         // check if we have auth data
         Self::resume_at_auth_metadata1(scanner, static_header)
     }
-    fn resume_at_variable_block_payload(
-        scanner: &mut BufferedScanner<'a>,
-        static_hs: CHandshakeStatic,
-        uname_l: usize,
-        pwd_l: usize,
-    ) -> HandshakeResult<'a> {
-        if scanner.has_left(uname_l + pwd_l) {
-            // we're done here
-            return unsafe {
-                // UNSAFE(@ohsayan): we just checked buffered size
-                let uname = scanner.next_chunk_variable(uname_l);
-                let pwd = scanner.next_chunk_variable(pwd_l);
-                HandshakeResult::Completed(Self::new(static_hs, CHandshakeAuth::new(uname, pwd)))
-            };
-        }
-        HandshakeResult::ChangeState {
-            new_state: HandshakeState::ExpectingVariableBlock {
-                static_hs,
-                uname_l,
-                pwd_l,
-            },
-        }
-    }
-}
-
-impl<'a> CHandshake<'a> {
     /// Resume parsing at the first part of the auth metadata
     fn resume_at_auth_metadata1(
         scanner: &mut BufferedScanner<'a>,
@@ -396,7 +370,7 @@ impl<'a> CHandshake<'a> {
             }
             ScannerDecodeResult::Value(v) => v as usize,
             ScannerDecodeResult::Error => {
-                return HandshakeResult::Error(ProtocolError::CorruptedHSPacket)
+                return HandshakeResult::Error(ProtocolError::CorruptedHSPacket);
             }
         };
         Self::resume_at_auth_metadata2(scanner, static_header, uname_l)
@@ -417,9 +391,36 @@ impl<'a> CHandshake<'a> {
                 };
             }
             ScannerDecodeResult::Error => {
-                return HandshakeResult::Error(ProtocolError::CorruptedHSPacket)
+                return HandshakeResult::Error(ProtocolError::CorruptedHSPacket);
             }
         };
         Self::resume_at_variable_block_payload(scanner, static_hs, uname_l, pwd_l)
+    }
+    fn resume_at_variable_block_payload(
+        scanner: &mut BufferedScanner<'a>,
+        static_hs: CHandshakeStatic,
+        uname_l: usize,
+        pwd_l: usize,
+    ) -> HandshakeResult<'a> {
+        let (payload_len, did_of) = uname_l.overflowing_add(pwd_l);
+        if did_of {
+            HandshakeResult::Error(ProtocolError::CorruptedHSPacket)
+        } else if scanner.has_left(payload_len) {
+            // we're done here
+            unsafe {
+                // UNSAFE(@ohsayan): we just checked buffered size
+                let uname = scanner.next_chunk_variable(uname_l);
+                let pwd = scanner.next_chunk_variable(pwd_l);
+                HandshakeResult::Completed(Self::new(static_hs, CHandshakeAuth::new(uname, pwd)))
+            }
+        } else {
+            HandshakeResult::ChangeState {
+                new_state: HandshakeState::ExpectingVariableBlock {
+                    static_hs,
+                    uname_l,
+                    pwd_l,
+                },
+            }
+        }
     }
 }

@@ -22,10 +22,11 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
-*/
+ */
 
 use {
     super::{INVALID_SYNTAX_ERR, UNKNOWN_STMT_ERR},
+    crate::engine::error::QueryError,
     sky_macros::dbtest,
     skytable::{error::Error, query},
 };
@@ -70,5 +71,25 @@ fn ensure_sysctl_drop_user() {
     assert_err_eq!(
         db.query_parse::<()>(&query!("sysctl drop user ? blah", "myuser",)),
         Error::ServerError(INVALID_SYNTAX_ERR)
+    );
+}
+
+#[dbtest]
+fn ensure_sysctl_deny_empty_password() {
+    const INVALID_PROPS_ERR: u16 = QueryError::QExecObjectInvalidProperties as _;
+    let mut db = db!();
+    assert_err_eq!(
+        db.query_parse::<()>(&query!(
+            "sysctl create user myuser with { password: ? }",
+            ""
+        )),
+        Error::ServerError(INVALID_PROPS_ERR)
+    );
+    assert_err_eq!(
+        db.query_parse::<()>(&query!(
+            "sysctl alter user myuser with { password: ? }",
+            ""
+        )),
+        Error::ServerError(INVALID_PROPS_ERR)
     );
 }

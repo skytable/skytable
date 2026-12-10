@@ -22,7 +22,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
-*/
+ */
 
 use crate::engine::{
     core::system_db::SystemDatabase,
@@ -75,16 +75,22 @@ fn guard_root_or_self(me: &ClientLocalState, target_username: &str) -> QueryResu
 }
 
 fn get_user_data<'a>(mut user: UserDecl<'a>) -> Result<(BoxStr, String), QueryError> {
-    let password = match user.options_mut().remove(KEY_PASSWORD) {
+    match user.options_mut().remove(KEY_PASSWORD) {
         Some(DictEntryGeneric::Data(d))
             if d.kind() == TagClass::Str && user.options().is_empty() =>
-        unsafe { d.into_str().unwrap_unchecked() },
+        {
+            let pass = unsafe { d.into_str().unwrap_unchecked() };
+            if pass.is_empty() {
+                Err(QueryError::QExecObjectInvalidProperties)
+            } else {
+                Ok((BoxStr::new(user.username()), pass))
+            }
+        }
         None | Some(_) => {
             // invalid properties
-            return Err(QueryError::QExecDdlInvalidProperties);
+            Err(QueryError::QExecObjectInvalidProperties)
         }
-    };
-    Ok((BoxStr::new(user.username()), password))
+    }
 }
 
 fn create_user(global: &impl GlobalInstanceLike, user: UserDecl) -> QueryResult<()> {

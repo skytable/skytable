@@ -22,7 +22,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
-*/
+ */
 
 //! Implementations of the Skytable Disk Storage Subsystem (SDSS)
 
@@ -54,6 +54,7 @@ pub use v2::{
         gns_log::GNSDriver,
         mdl_journal::{BatchStats, ModelDriver, Truncate},
     },
+    raw::journal::JournalRepairMode,
     repair, restore,
 };
 

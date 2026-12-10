@@ -22,7 +22,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
-*/
+ */
 
 mod dcl_sec;
 mod ddl_sec;
@@ -35,6 +35,7 @@ use {
         error::{ConnectionSetupError, Error},
         query,
     },
+    std::io::{Read, Write},
 };
 
 const INVALID_SYNTAX_ERR: u16 = QueryError::QLInvalidSyntax.value_u8() as u16;
@@ -88,4 +89,23 @@ fn ensure_empty_username_and_password_returns_hs_error_5() {
         db,
         Error::ConnectionSetupErr(ConnectionSetupError::HandshakeError(5))
     );
+}
+
+#[dbtest(client = "tcp")]
+fn malformed_length() {
+    let mut con = tcp!();
+    let mut packet = vec![b'H', 0, 0, 0, 0, 0];
+    let overflowing_len = u64::MAX.to_string().into_bytes();
+    packet.extend(&overflowing_len);
+    packet.push(0x0A);
+    packet.extend(overflowing_len);
+    packet.push(0x0A);
+    packet.extend(b"itshoulderror");
+    // send
+    con.write_all(&packet).unwrap();
+    con.flush().unwrap();
+    // read
+    let mut buf = [0; 4];
+    con.read_exact(&mut buf).unwrap();
+    assert_eq!(buf, *b"H\x00\x01\x00");
 }

@@ -53,10 +53,10 @@ impl PrimaryIndex {
             latch: IndexLatch::new(),
         }
     }
-    pub fn acquire_shared(&self) -> IndexLatchHandleShared {
+    pub fn acquire_shared(&self) -> IndexLatchHandleShared<'_> {
         self.latch.gl_handle_shared()
     }
-    pub fn acquire_exclusive(&self) -> IndexLatchHandleExclusive {
+    pub fn acquire_exclusive(&self) -> IndexLatchHandleExclusive<'_> {
         self.latch.gl_handle_exclusive()
     }
     pub fn select<'a, 'v, 't: 'v, 'g: 't>(&'t self, key: Lit<'a>, g: &'g Guard) -> Option<&'v Row> {
@@ -90,12 +90,12 @@ impl IndexLatch {
             glck: parking_lot::RwLock::new(()),
         }
     }
-    fn gl_handle_shared(&self) -> IndexLatchHandleShared {
+    fn gl_handle_shared(&self) -> IndexLatchHandleShared<'_> {
         IndexLatchHandleShared {
             _lck: self.glck.read(),
         }
     }
-    fn gl_handle_exclusive(&self) -> IndexLatchHandleExclusive {
+    fn gl_handle_exclusive(&self) -> IndexLatchHandleExclusive<'_> {
         IndexLatchHandleExclusive {
             _lck: self.glck.write(),
         }

@@ -22,7 +22,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
-*/
+ */
 
 use {
     super::ModelData,
@@ -65,6 +65,11 @@ impl DeltaState {
     pub fn __set_delta_version(&self, version: DeltaVersion) {
         self.data_current_version
             .store(version.value_u64(), Ordering::Relaxed)
+    }
+    pub fn __reset_all(&mut self) {
+        self.data_current_version = AtomicU64::new(0);
+        self.data_deltas = Queue::new();
+        self.data_deltas_size = AtomicUsize::new(0);
     }
 }
 
@@ -115,7 +120,7 @@ impl DeltaState {
     pub fn resolve_iter_since(
         &self,
         current_version: DeltaVersion,
-    ) -> Range<DeltaVersion, SchemaDeltaPart> {
+    ) -> Range<'_, DeltaVersion, SchemaDeltaPart> {
         self.schema_deltas.range(current_version.step()..)
     }
     pub fn schema_current_version(&self) -> DeltaVersion {

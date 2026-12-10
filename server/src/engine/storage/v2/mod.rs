@@ -22,7 +22,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
-*/
+ */
 
 use {
     self::{
@@ -34,20 +34,28 @@ use {
     },
     crate::{
         engine::{
-            config::{BackupSettings, BackupType, Configuration, RestoreSettings},
+            config::{AutoRecoverMode, BackupSettings, BackupType, Configuration, RestoreSettings},
             core::{
                 system_db::{SystemDatabase, VerifyUser},
                 EntityIDRef, GNSData, GlobalNS,
             },
             error::StorageError,
             fractal::{context, FractalGNSDriver},
+            idx::MTIndex,
             mem::unsafe_apis::BoxStr,
             storage::{
-                common::{interface::fs::FileSystem, paths_v1, sdss::sdss_r1::rw::SdssFile},
+                common::{
+                    interface::fs::FileSystem,
+                    paths_v1,
+                    sdss::sdss_r1::{rw::SdssFile, FileSpecV1},
+                },
                 v1,
                 v2::{
                     impls::{gns_log::GNSAdapter, mdl_journal::ModelAdapter},
-                    raw::journal::{self, JournalRepairMode},
+                    raw::journal::{
+                        self, open_journal, repair_journal, JournalRepairMode, JournalStats,
+                        RawJournalAdapter, RawJournalWriter,
+                    },
                 },
                 SELoaded,
             },
@@ -132,12 +140,60 @@ pub fn initialize_new(config: &Configuration) -> RuntimeResult<SELoaded> {
     restore
 */
 
+fn repair_or_load<J: RawJournalAdapter>(
+    path: impl AsRef<str>,
+    mode: AutoRecoverMode,
+    gs: &mut J::GlobalState,
+    f_reset_gs: impl Fn(&mut J::GlobalState),
+    mut f_backup: impl FnMut() -> RuntimeResult<()>,
+) -> RuntimeResult<(RawJournalWriter<J>, JournalStats)>
+where
+    J::Spec: FileSpecV1<DecodeArgs = ()>,
+{
+    let path = path.as_ref();
+    let (j, stat) = match mode.into_jrnl_repair_mode() {
+        None => open_journal::<J>(path, &gs, JournalSettings::default()),
+        Some(repair_mode) => match open_journal::<J>(path, &gs, JournalSettings::default()) {
+            Ok(x) => Ok(x),
+            Err(e) => {
+                info!("error when journal - {e}");
+                full_backup("before-recovery-process", BackupContext::BeforeRepair)?;
+                f_backup()?;
+                warn!(
+                    "journal {path}: CORRUPTION DETECTED. attempting auto-repair on startup (mode={})",
+                    repair_mode.common_name()
+                );
+                f_reset_gs(gs);
+                repair_journal::<J>(path, &gs, JournalSettings::default(), repair_mode)?;
+                f_reset_gs(gs);
+                info!(
+                    "journal {path}: SUCCESSFUL auto-repair on startup (mode={})",
+                    repair_mode.common_name()
+                );
+                open_journal::<J>(path, &gs, JournalSettings::default())
+            }
+        },
+    }?;
+    Ok((j, stat))
+}
+
 pub fn load(cfg: &Configuration) -> RuntimeResult<SELoaded> {
-    let gns = GNSData::empty();
     context::set_dmsg("loading gns");
     let mut did_backup = false;
-    let (mut gns_driver, gns_driver_stats) =
-        impls::gns_log::GNSDriver::open_gns(&gns, JournalSettings::default())?;
+    let mut gns = GNSData::empty();
+    let (mut gns_driver, gns_driver_stats) = repair_or_load(
+        v1::GNS_PATH,
+        cfg.system.auto_repair_mode,
+        &mut gns,
+        |gns| *gns = GNSData::empty(),
+        || {
+            if did_backup {
+                Ok(())
+            } else {
+                full_backup("before-startup-autorepair", BackupContext::BeforeRepair)
+            }
+        },
+    )?;
     if gns_driver_stats.recommended_action().needs_compaction() {
         full_backup("before-startup-compaction", BackupContext::BeforeCompaction)?;
         did_backup = true;
@@ -147,15 +203,28 @@ pub fn load(cfg: &Configuration) -> RuntimeResult<SELoaded> {
     }
     let mut initialize_drivers = || {
         for (id, model) in gns.idx_models().write().iter_mut() {
-            let model_data = model.data();
+            let model_data = model.data_mut();
             let space_uuid = gns.idx().read().get(id.space()).unwrap().get_uuid();
             let model_data_file_path =
                 paths_v1::model_path(id.space(), space_uuid, id.entity(), model_data.get_uuid());
             context::set_dmsg(format!("loading model driver in {model_data_file_path}"));
-            let (mut model_driver, mdl_stats) = impls::mdl_journal::ModelDriver::open_model_driver(
-                model_data,
+            let (mut model_driver, mdl_stats) = repair_or_load::<ModelAdapter>(
                 &model_data_file_path,
-                JournalSettings::default(),
+                cfg.system.auto_repair_mode,
+                model_data,
+                |m| {
+                    m.primary_index()
+                        .__raw_index()
+                        .mt_clear(unsafe { &crossbeam_epoch::unprotected() });
+                    m.delta_state_mut().__reset_all();
+                },
+                || {
+                    if did_backup {
+                        Ok(())
+                    } else {
+                        full_backup("before-startup-autorepair", BackupContext::BeforeRepair)
+                    }
+                },
             )?;
             if mdl_stats.recommended_action().needs_compaction() {
                 info!(
@@ -236,7 +305,8 @@ pub fn load(cfg: &Configuration) -> RuntimeResult<SELoaded> {
     invoke repair
 */
 
-pub fn repair() -> RuntimeResult<()> {
+pub fn repair(mode: JournalRepairMode) -> RuntimeResult<()> {
+    info!("beginning repair (mode={})", mode.common_name());
     full_backup("before-recovery-process", BackupContext::BeforeRepair)?;
     // check and attempt repair: GNS
     let gns = GNSData::empty();
@@ -246,7 +316,7 @@ pub fn repair() -> RuntimeResult<()> {
             GNS_PATH,
             &gns,
             JournalSettings::default(),
-            JournalRepairMode::Simple,
+            mode,
         )?,
         "GNS",
     );
@@ -269,7 +339,7 @@ pub fn repair() -> RuntimeResult<()> {
                     &model_data_file_path,
                     model.data(),
                     JournalSettings::default(),
-                    JournalRepairMode::Simple,
+                    mode,
                 )?,
                 &model_data_file_path,
             )

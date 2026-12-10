@@ -116,7 +116,7 @@ impl Space {
                 match d {
                     DictEntryGeneric::Data(d) if d.is_init() => {
                         // not the right type for a dict
-                        return Err(QueryError::QExecDdlInvalidProperties);
+                        return Err(QueryError::QExecObjectInvalidProperties);
                     }
                     DictEntryGeneric::Data(_) => {
                         // a null? make it empty
@@ -137,7 +137,7 @@ impl Space {
             _ => {
                 // in all the other cases, we have illegal properties
                 // not the right type for a dict
-                return Err(QueryError::QExecDdlInvalidProperties);
+                return Err(QueryError::QExecObjectInvalidProperties);
             }
         }
         Ok(ProcedureCreate {
@@ -209,12 +209,12 @@ impl Space {
                     Some(DictEntryGeneric::Map(_)) if updated_props.len() == 1 => {}
                     Some(DictEntryGeneric::Data(l)) if updated_props.len() == 1 && l.is_null() => {}
                     None if updated_props.is_empty() => return Ok(()),
-                    _ => return Err(QueryError::QExecDdlInvalidProperties),
+                    _ => return Err(QueryError::QExecObjectInvalidProperties),
                 }
                 // create patch
                 let patch = match dict::rprepare_metadata_patch(space.props(), updated_props) {
                     Some(patch) => patch,
-                    None => return Err(QueryError::QExecDdlInvalidProperties),
+                    None => return Err(QueryError::QExecObjectInvalidProperties),
                 };
                 // prepare txn
                 let txn = txn::gns::space::AlterSpaceTxn::new(
