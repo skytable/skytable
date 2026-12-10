@@ -325,7 +325,7 @@ pub struct Configuration {
 impl Configuration {
     pub fn validate<Cs: ConfigSource>(&self) -> CfgResult<()> {
         if let Some(len) = self.auth.root_key.as_deref().map(|v| v.len()) {
-            if len <= ROOT_PASSWORD_MIN_LEN {
+            if len < ROOT_PASSWORD_MIN_LEN {
                 return Err(CfgError::HighLevelError(
                     Cs::SOURCE,
                     format!(

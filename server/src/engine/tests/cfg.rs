@@ -303,6 +303,15 @@ fn test_config_file() {
     )
 }
 
+#[test]
+fn test_default_config() {
+    CsCli::set_cli_src(intovec!["skyd"]);
+    assert_eq!(
+        config::check_configuration().unwrap(),
+        ConfigReturn::Run(None)
+    );
+}
+
 /*
     misc
 */
