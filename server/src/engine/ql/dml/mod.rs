@@ -22,7 +22,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
-*/
+ */
 
 /*
     TODO(@ohsayan): For now we've settled for an imprecise error site reporting for simplicity, which we

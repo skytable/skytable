@@ -22,7 +22,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
-*/
+ */
 
 #[cfg(test)]
 macro_rules! into_array {

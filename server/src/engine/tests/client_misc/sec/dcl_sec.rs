@@ -86,10 +86,7 @@ fn ensure_sysctl_deny_empty_password() {
         Error::ServerError(INVALID_PROPS_ERR)
     );
     assert_err_eq!(
-        db.query_parse::<()>(&query!(
-            "sysctl alter user myuser with { password: ? }",
-            ""
-        )),
+        db.query_parse::<()>(&query!("sysctl alter user myuser with { password: ? }", "")),
         Error::ServerError(INVALID_PROPS_ERR)
     );
 }

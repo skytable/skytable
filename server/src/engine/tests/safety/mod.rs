@@ -21,7 +21,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
-*/
+ */
 
 /*
     while I have manually verified the safety of every component, an excruciatingly painful task involving taking each structure,
